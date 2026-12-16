@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Square Duel</title>
+<meta name="claude:search" content="A two-player keyboard duel game for one shared keyboard. Each player steers a square that has one glowing weak side on its back; ram the other square's weak side with any other side to win. Players charge a boost bar for a three-second straight-line dash, across five arena maps from open to maze-like. Rivers, knife wheels, lasers and portals shape each map. Random power-ups appear: a shield, a timed wall-breaking bomb, throwing knives, clones that copy your moves, gigantism, speed and wall phasing. Local multiplayer arcade game with a dark arena and coral and teal players.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#160f22;--panel:#221834;--line:#33264d;--ink:#f3eefc;--dim:#a99cc4;--p1:#ff6159;--p2:#2fd8c0;--weak:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:16px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h1{margin:0;font-size:clamp(28px,5vw,44px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+h1 b{color:var(--p1)}h1 i{font-style:normal;color:var(--p2)}
+.score{font-size:28px;font-weight:800;display:flex;gap:10px;align-items:center}
+.score .s1{color:var(--p1)}.score .s2{color:var(--p2)}.score small{font-size:14px;color:var(--dim);font-weight:500}
+.hud{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.card{background:var(--panel);border-radius:14px;padding:12px 14px;border:2px solid transparent;transition:border-color .2s}
+.card.p1{border-color:color-mix(in srgb,var(--p1) 35%,transparent)}.card.p2{border-color:color-mix(in srgb,var(--p2) 35%,transparent)}
+.card .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card .name{font-weight:700;font-size:18px}.p1 .name{color:var(--p1)}.p2 .name{color:var(--p2)}
+.keys{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--dim)}
+kbd{font:700 13px Rubik,system-ui,sans-serif;background:#0f0a18;border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:1px 7px;color:var(--ink)}
+.bar{position:relative;height:14px;border-radius:8px;background:#0f0a18;margin-top:10px;overflow:hidden}
+.bar span{position:absolute;inset:0 auto 0 0;width:0;border-radius:8px}
+.p1 .bar span{background:var(--p1)}.p2 .bar span{background:var(--p2)}
+.bar.ready span{background:var(--weak);animation:pulse .7s ease-in-out infinite alternate}
+.bar.boosting span{background:#fff}
+.status{font-size:13px;color:var(--dim);margin-top:4px;min-height:20px}
+.status b{color:var(--weak)}
+.status.item{margin-top:0;color:var(--ink)}.status.item i{font-style:normal;font-weight:700}
+.rules h3.pu{color:var(--c);font-weight:700}
+@keyframes pulse{from{opacity:.7}to{opacity:1}}
+.stage{position:relative;border-radius:16px;overflow:hidden;background:#0c0814;box-shadow:0 10px 40px #0008}
+canvas{display:block;width:100%;height:auto;outline:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.controls .lbl{color:var(--dim);font-size:14px;margin-right:4px}
+button{font:500 15px Rubik,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:focus-visible{outline:3px solid var(--weak);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button.go{background:var(--weak);color:#1a1200;border-color:var(--weak);font-weight:700}
+.spacer{flex:1}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:20px}
+.rules div{background:var(--panel);border-radius:12px;padding:12px 14px;font-size:15px;color:var(--dim)}
+h2.puh{margin:28px 0 4px;font-size:24px}.pun{margin:0;color:var(--dim)}
+.rules h3{margin:0 0 4px;font-size:16px;color:var(--ink)}
+.rules .w{color:var(--weak);font-weight:700}
+@media(max-width:600px){.hud{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.bar.ready span{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1><b>Square</b> <i>Duel</i></h1>
+  <div class="score"><span class="s1" id="s1">0</span><small>–</small><span class="s2" id="s2">0</span><small id="mapname">Open field</small></div>
+</header>
+
+<section class="hud">
+  <div class="card p1">
+    <div class="top"><span class="name">Player 1 · Coral</span>
+      <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> boost · <kbd>E</kbd> item</span></div>
+    <div class="bar" id="bar1"><span></span></div>
+    <div class="status" id="st1">Charging…</div>
+    <div class="status item" id="it1">No item</div>
+  </div>
+  <div class="card p2">
+    <div class="top"><span class="name">Player 2 · Teal</span>
+      <span class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> move · <kbd>Enter</kbd> boost · <kbd>R-Shift</kbd> item</span></div>
+    <div class="bar" id="bar2"><span></span></div>
+    <div class="status" id="st2">Charging…</div>
+    <div class="status item" id="it2">No item</div>
+  </div>
+</section>
+
+<div class="stage"><canvas id="c" tabindex="0" aria-label="Game arena"></canvas></div>
+
+<div class="controls">
+  <span class="lbl">Map</span>
+  <span id="maps" style="display:flex;gap:8px;flex-wrap:wrap"></span>
+  <span class="spacer"></span>
+  <button id="restart" class="go">Restart <kbd>R</kbd></button>
+  <button id="events" class="on">Lasers &amp; portals: on <kbd>H</kbd></button>
+  <button id="next">Next map <kbd>N</kbd></button>
+</div>
+
+<section class="rules">
+  <div><h3>Win</h3>Your square has one <span class="w">weak side</span>, the glowing striped back. Touch the other player's weak side with any of your three other sides and the round freezes: you win.</div>
+  <div><h3>Move</h3>Squares always face the way they move, so your back trails behind you. Turning shows your back to someone else. Side or front bumps bounce you apart; steer during the recoil to cut it short or curve it.</div>
+  <div><h3>Boost</h3>The bar fills in 10 seconds. Then press boost to dash at 3× speed for 3 seconds in a straight line. Turning, or hitting a wall or player, ends it early.</div>
+</section>
+<h2 class="puh">Map hazards</h2>
+<p class="pun">Maps 6 to 8 add rivers and knife wheels. Lasers and portals appear on every map; press H to turn them off.</p>
+<section class="rules">
+  <div><h3 class="pu" style="--c:#5fb6ff">Rivers</h3>Two-cell-wide currents that cross the map. Anything on the water floats along at the river's speed, bobbing as it goes. Steer against the current to fight it.</div>
+  <div><h3 class="pu" style="--c:#d7dde8">Knife wheels</h3>Lines of four spinning blades. Touching one is fatal; only a shield saves you.</div>
+  <div><h3 class="pu" style="--c:#ff3df0">Lasers</h3>A pulsing glow marks a two-cell band across the whole map for 1.6 seconds. Then the beam snaps on, shaking the arena, evaporating every block in its path and eliminating anyone inside.</div>
+  <div><h3 class="pu" style="--c:#7cf0a0">Portals</h3>A linked pair of 2×2 swirls opens for 12 seconds. Drive into one and you come out of the other, keeping your heading. Step out before you can go back.</div>
+</section>
+<h2 class="puh">Power-ups</h2>
+<p class="pun">A new one appears every 3 to 6 seconds somewhere on the map, up to 4 at a time, and each vanishes after 15 seconds. Drive over one to collect it.</p>
+<section class="rules">
+  <div><h3 class="pu" style="--c:#5aa9ff">Shield</h3>Turns on as soon as you collect it. For 6.4 seconds nothing can eliminate you, and you can still eliminate the other player.</div>
+  <div><h3 class="pu" style="--c:#ff8a3d">Bomb</h3>Collect it, then press your item key to drop it. After 1.4 seconds it blows up the 3×3 cells around it, destroying walls and eliminating anyone inside, including you.</div>
+  <div><h3 class="pu" style="--c:#d7dde8">Throwing knives</h3>Each pickup gives two knives; press your item key to throw one forward at 2.4× move speed, then wait out a 0.75 second cooldown, shown as a tape-measure outline retracting around you. A knife in the back eliminates; side or front hits wound, and a second wound eliminates. A knife that hits a wall block cracks it; a second knife, or a dash into the cracked block, breaks it.</div>
+  <div><h3 class="pu" style="--c:#c77dff">Clone</h3>Takes effect as you collect it. The number on it (3 to 15) is how many copies of you appear around the map for 5 seconds. They copy your moves, can eliminate by ramming, and die if hit from behind. The real you has a faint white outline.</div>
+  <div><h3 class="pu" style="--c:#ff4fa3">Gigantism</h3>For 7.7 seconds you grow to 3×3 (9× the area) and smash through walls. Being heavier, you barely recoil while the other player bounces far. Grab a second one while big to reach 5×5 for up to 4 seconds; one always appears nearby 3.7 to 5.2 seconds after the first is taken.</div>
+  <div><h3 class="pu" style="--c:#a3ff4f">Speed Boost</h3>Double speed for 5.5 seconds. It stacks with your charged boost.</div>
+  <div><h3 class="pu" style="--c:#9aa4ff">Phasing</h3>For 8 seconds you drift through walls, knife wheels, lasers and the other player, shown see-through with a dashed outline. Passing through someone does nothing, but backs still count: drive into their back and they're out, and a ram into your back still eliminates you. If it runs out inside a wall, you pop out to the nearest open cell.</div>
+</section>
+</main>
+
+<script>
+{
+const CELL = 40, COLS = 21, ROWS = 13, W = COLS * CELL, H = ROWS * CELL;
+const SIZE = Math.round(CELL * 0.72), HALF = SIZE / 2;
+const SPEED = 4 * CELL, BOOST_MULT = 3, CHARGE_TIME = 10, BOOST_TIME = 3;
+const SHIELD_TIME = 6.4, BOMB_FUSE = 1.4, KNIFE_MULT = 2.4, KNIVES_PER_PICKUP = 2, CLONE_TIME = 5;
+const GIANT_TIME = 7.7, STACK_MAX = 4, SPEED_TIME = 5.5, SPEED_MULT = 2, PHASE_TIME = 8;
+// Gigantism: side length ×3 (9× area) then ×5 when stacked; mass follows area.
+const GIANT_SCALE = [1, 3, 5], GIANT_MASS = [1, 9, 25];
+// Bounce: recoil speed and decay; an equal-mass bump slides each square KB_V0/KB_DECAY px.
+const KB_V0 = 270, KB_DECAY = 17.5;
+const KNIFE_CD = 0.75, KNIFE_HITS = 2;
+// Map hazards
+const RIVER_SPEED = 2.6 * CELL, WHEEL_R = 16;
+const LASER_WARN = 1.6, LASER_FIRE = .45, LASER_FIRST = 6, LASER_MIN = 7, LASER_MAX = 11;
+const PORTAL_LIFE = 12, PORTAL_FIRST = 4, PORTAL_MIN = 4, PORTAL_MAX = 8;
+const PORTAL_C = '#7cf0a0', LASER_C = '#ff3df0';
+const PU_FIRST = 3, PU_MIN = 3, PU_MAX = 6, PU_CAP = 4, PU_LIFE = 15;
+// After a Gigantism is collected, a second one appears 3.7–5.2 s later, 3–6 cells from the collector:
+// picked up instantly that gives the maximum 4 s stacked overlap (7.7 − 3.7).
+const GIANT_FOLLOW_MIN = GIANT_TIME - STACK_MAX, GIANT_FOLLOW_SPREAD = 1.5;
+const DIRS = { up: { x: 0, y: -1, a: -Math.PI / 2 }, down: { x: 0, y: 1, a: Math.PI / 2 }, left: { x: -1, y: 0, a: Math.PI }, right: { x: 1, y: 0, a: 0 } };
+const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const COLORS = ['#ff6159', '#2fd8c0'], DARK = ['#8f2a2a', '#11756a'], NAMES = ['Coral', 'Teal'];
+const PU = {
+  shield: { c: '#5aa9ff', n: 'Shield' }, bomb: { c: '#ff8a3d', n: 'Bomb' }, knife: { c: '#d7dde8', n: 'Throwing knife' },
+  clone: { c: '#c77dff', n: 'Clone' }, giant: { c: '#ff4fa3', n: 'Gigantism' }, speed: { c: '#a3ff4f', n: 'Speed Boost' }, phase: { c: '#9aa4ff', n: 'Phasing' },
+};
+const PU_TYPES = Object.keys(PU);
+const ITEM_KEY = ['E', 'R-Shift'];
+
+// Maps: left half plus centre column (11 chars); the right half is mirrored, 1 becomes 2.
+const MAP_DEFS = [
+  { name: 'Open field', half: [
+    '...........', '...........', '.....#.....', '...........', '...........', '...........',
+    '.1.......##', '...........', '...........', '...........', '.....#.....', '...........', '...........'] },
+  { name: 'Four posts', half: [
+    '...........', '...........', '...##......', '...##......', '...........', '........#..',
+    '.1......#..', '........#..', '...........', '...##......', '...##......', '...........', '...........'] },
+  { name: 'Crossroads', half: [
+    '...........', '.###.......', '.#.........', '.#.........', '..........#', '..........#',
+    '.1.....####', '..........#', '..........#', '.#.........', '.#.........', '.###.......', '...........'] },
+  { name: 'Corridors', half: [
+    '...........', '.####...#..', '........#..', '..#.....#..', '..#..####..', '..#........',
+    '.1.....#...', '..#........', '..#..####..', '..#.....#..', '........#..', '.####...#..', '...........'] },
+  { name: 'Maze', half: [
+    '...........', '.##.###.##.', '.#.....#...', '.#.###.#.#.', '...#.....#.', '.#.#.###...',
+    '.1.....#..#', '.#.#.###...', '...#.....#.', '.#.###.#.#.', '.#.....#...', '.##.###.##.', '...........'] },
+  // X = spinning knife wheel; rivers are full-width two-row bands
+  { name: 'River run', rivers: [{ rows: [3, 4], dir: 'right' }, { rows: [8, 9], dir: 'left' }], half: [
+    '...........', '...#.......', '...........', '...........', '...........', '...........',
+    '.1......#..', '...........', '...........', '...........', '...........', '...#.......', '...........'] },
+  { name: 'Saw mill', half: [
+    '...........', '..........X', '..........X', '...XXXX...X', '..........X', '...........',
+    '.1.........', '...........', '..........X', '...XXXX...X', '..........X', '..........X', '...........'] },
+  { name: 'Rapids', rivers: [{ rows: [9, 10], dir: 'right' }], half: [
+    '...........', '.....#.....', '...........', '...XXXX....', '...........', '.........##',
+    '.1.........', '...........', '...........', '...........', '...........', '....#......', '...........'] },
+];
+const MAPS = MAP_DEFS.map(m => {
+  const rows = m.half.map(h => h + h.slice(0, 10).split('').reverse().map(c => c === '1' ? '2' : c).join(''));
+  const spawn = [];
+  const wheels = [], river = rows.map(() => Array(COLS).fill(null));
+  rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '1') spawn[0] = { x, y }; if (c === '2') spawn[1] = { x, y }; if (c === 'X') wheels.push({ x, y }); }));
+  (m.rivers || []).forEach(rv => rv.rows.forEach(y => river[y].fill(rv.dir)));
+  return { name: m.name, rows, wall: rows.map((r, y) => [...r].map((c, x) => c === '#' && !river[y][x])), spawn, wheels, river, rivers: m.rivers || [],
+    wheelSet: new Set(wheels.map(w => w.x + ',' + w.y)) };
+});
+window.__MAPS = MAPS;
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+let dpr = 1;
+function size() { dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr; }
+size(); window.addEventListener('resize', size);
+
+let mapIdx = 0, map = MAPS[0], walls = [], cracks = [], players = [], state = 'start', timer = 0, winner = -1, hit = null, particles = [];
+let lasers = [], portals = null, portalId = 0, laserTimer = LASER_FIRST, portalTimer = PORTAL_FIRST, shakeT = 0, events = true;
+let pickups = [], knives = [], bombs = [], blasts = [], followUps = [], puTimer = PU_FIRST, reason = '';
+const score = [0, 0];
+
+function mkPlayer(i) {
+  const s = map.spawn[i], facing = i === 0 ? 'right' : 'left';
+  return { i, x: (s.x + .5) * CELL, y: (s.y + .5) * CELL, h: HALF, facing, angle: DIRS[facing].a, held: [], charge: 0, boost: 0, boostDir: null, trail: [],
+    item: null, ammo: 0, shield: 0, clones: [], cloneT: 0, giantT: 0, stackT: 0, speedT: 0, phase: 0, kb: null, wounds: 0, knifeCD: 0 };
+}
+function reset(idx = mapIdx) {
+  const held = players.map(p => p.held);
+  mapIdx = idx; map = MAPS[idx]; walls = map.wall.map(r => r.slice()); cracks = map.wall.map(r => r.map(() => 0));
+  players = [mkPlayer(0), mkPlayer(1)];
+  players.forEach((p, i) => p.held = held[i] || []);
+  ghosts.clear(); winner = -1; hit = null; particles = []; pickups = []; knives = []; bombs = []; blasts = []; followUps = []; puTimer = PU_FIRST; reason = '';
+  lasers = []; portals = null; laserTimer = LASER_FIRST; portalTimer = PORTAL_FIRST; shakeT = 0;
+  state = 'countdown'; timer = 2.4;
+  $('mapname').textContent = map.name;
+  document.querySelectorAll('#maps button').forEach((b, i) => b.classList.toggle('on', i === idx));
+  cv.focus({ preventScroll: true });
+}
+
+// --- body properties
+const giantLevel = b => b.stackT > 0 ? 2 : b.giantT > 0 ? 1 : 0;
+const halfOf = b => b.h || HALF;
+const massOf = b => GIANT_MASS[giantLevel(b)] || 1;
+
+// --- collision helpers
+function solid(c, r) { return c < 0 || r < 0 || c >= COLS || r >= ROWS || walls[r][c]; }
+function hitsWall(x, y, h = HALF) {
+  const c0 = Math.floor((x - h) / CELL), c1 = Math.floor((x + h - .001) / CELL);
+  const r0 = Math.floor((y - h) / CELL), r1 = Math.floor((y + h - .001) / CELL);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (solid(c, r)) return true;
+  return false;
+}
+function breakWall(c, r) {
+  if (c < 0 || r < 0 || c >= COLS || r >= ROWS || !walls[r][c]) return;
+  walls[r][c] = false; cracks[r][c] = 0;
+  burst((c + .5) * CELL, (r + .5) * CELL, k => k % 2 ? '#5a4685' : '#7a64ad', 12, 180);
+}
+// A knife hit cracks a block; a second knife hit, or a dash into a cracked block, breaks it.
+function damageWall(c, r) {
+  if (c < 0 || r < 0 || c >= COLS || r >= ROWS || !walls[r][c]) return;
+  if (cracks[r][c] >= 1) breakWall(c, r);
+  else { cracks[r][c] = 1; burst((c + .5) * CELL, (r + .5) * CELL, '#7a64ad', 6, 90); }
+}
+// Cracked blocks directly ahead of a dashing body; returns true if any broke.
+function dashBreak(p, dir) {
+  const d = DIRS[dir], h = halfOf(p), x = p.x + d.x * 2, y = p.y + d.y * 2;
+  const c0 = Math.floor((x - h) / CELL), c1 = Math.floor((x + h - .001) / CELL);
+  const r0 = Math.floor((y - h) / CELL), r1 = Math.floor((y + h - .001) / CELL);
+  let broke = false;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++)
+    if (c >= 0 && r >= 0 && c < COLS && r < ROWS && walls[r][c] && cracks[r][c] >= 1) { breakWall(c, r); broke = true; }
+  return broke;
+}
+function smash(x, y, h) {
+  const c0 = Math.floor((x - h) / CELL), c1 = Math.floor((x + h - .001) / CELL);
+  const r0 = Math.floor((y - h) / CELL), r1 = Math.floor((y + h - .001) / CELL);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) breakWall(c, r);
+}
+// Would body b be blocked at (x, y)? Giants smash walls in the way; phasing bodies pass through them; the arena edge always blocks.
+function blocked(b, x, y) {
+  const h = halfOf(b);
+  if (x - h < 0 || y - h < 0 || x + h > W || y + h > H) return true;
+  if (b.giantT > 0) { smash(x, y, h); return false; }
+  if (b.phase > 0) return false;
+  return hitsWall(x, y, h);
+}
+// Move a body up to dist pixels along dir; returns false if something blocks it.
+function move(p, dir, dist) {
+  const d = DIRS[dir];
+  while (dist > 0) {
+    const s = Math.min(1, dist); dist -= s;
+    const nx = p.x + d.x * s, ny = p.y + d.y * s;
+    if (!blocked(p, nx, ny)) { p.x = nx; p.y = ny; continue; }
+    // corner assist: slide toward the nearest lane centre if that opens the way
+    if (d.x) {
+      const cy = (Math.floor(p.y / CELL) + .5) * CELL, off = cy - p.y;
+      if (Math.abs(off) > .01 && Math.abs(off) < CELL * .45 && !blocked(p, p.x + d.x * 2, cy)) {
+        const ny2 = p.y + Math.sign(off) * Math.min(Math.abs(off), s);
+        if (!blocked(p, p.x, ny2)) { p.y = ny2; continue; }
+      }
+    } else {
+      const cx = (Math.floor(p.x / CELL) + .5) * CELL, off = cx - p.x;
+      if (Math.abs(off) > .01 && Math.abs(off) < CELL * .45 && !blocked(p, cx, p.y + d.y * 2)) {
+        const nx2 = p.x + Math.sign(off) * Math.min(Math.abs(off), s);
+        if (!blocked(p, nx2, p.y)) { p.x = nx2; continue; }
+      }
+    }
+    return false;
+  }
+  return true;
+}
+function push(p, dx, dy, dist) {
+  let moved = 0;
+  while (moved < dist) {
+    const s = Math.min(.5, dist - moved), nx = p.x + dx * s, ny = p.y + dy * s;
+    if (blocked(p, nx, ny)) break;
+    p.x = nx; p.y = ny; moved += s;
+  }
+  return moved;
+}
+// Put a body that ended up inside a wall onto the nearest open cell.
+function nudgeOut(p) {
+  const h = halfOf(p);
+  if (!hitsWall(p.x, p.y, h)) return;
+  let best = null, bd = Infinity;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const x = (c + .5) * CELL, y = (r + .5) * CELL;
+    if (hitsWall(x, y, h)) continue;
+    const d = Math.hypot(x - p.x, y - p.y);
+    if (d < bd) { bd = d; best = { x, y }; }
+  }
+  if (best) { p.x = best.x; p.y = best.y; burst(p.x, p.y, PU.phase.c, 10, 100); }
+}
+function endBoost(p) { if (p.boostDir) { p.boost = 0; p.boostDir = null; p.charge = 0; } }
+const cellOf = v => Math.floor(v / CELL);
+function bodies() { const out = []; for (const p of players) { out.push({ p, b: p, clone: false }); for (const c of p.clones) out.push({ p, b: c, clone: true }); } return out; }
+
+function burst(x, y, color, n, spd = 260) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * spd;
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .5 + Math.random() * .6, c: typeof color === 'function' ? color(k) : color });
+  }
+}
+// Eliminate a body. Returns true if it went down (a shield protects the real player).
+function kill(o, by, why) {
+  if (o.clone) {
+    const j = o.p.clones.indexOf(o.b); if (j >= 0) o.p.clones.splice(j, 1);
+    burst(o.b.x, o.b.y, COLORS[o.p.i], 14, 160); return true;
+  }
+  if (o.p.shield > 0) { burst(o.b.x, o.b.y, PU.shield.c, 10, 120); return false; }
+  win(1 - o.p.i, o.b.x, o.b.y, why);
+  return true;
+}
+function win(i, x, y, why) {
+  if (state === 'over') return;
+  state = 'over'; winner = i; hit = { x, y, t: 0 }; reason = why;
+  if (i >= 0) score[i]++;
+  $('s1').textContent = score[0]; $('s2').textContent = score[1];
+  burst(x, y, k => k % 3 ? (i >= 0 ? COLORS[i] : '#fff') : '#ffd23f', 60);
+}
+
+// Pairs that began overlapping while one was phasing: they pass through each other until apart.
+const ghosts = new Set();
+let bodyId = 0;
+const idOf = b => b.id || (b.id = 'b' + ++bodyId);
+function contactPair(A, B) {
+  const a = A.b, b = B.b, dx = b.x - a.x, dy = b.y - a.y, reach = halfOf(a) + halfOf(b);
+  const penX = reach - Math.abs(dx), penY = reach - Math.abs(dy), key = idOf(a) + '|' + idOf(b);
+  if (penX <= 0 || penY <= 0) { ghosts.delete(key); return; }
+  const aPh = a.phase > 0, bPh = b.phase > 0;
+  if (ghosts.has(key)) { // already passing through: no hits, no bounce; once phasing is over, ease apart
+    if (!aPh && !bPh) { const ax = penX < penY ? Math.sign(dx) || 1 : 0, ay = ax ? 0 : Math.sign(dy) || 1; push(a, -ax, -ay, 1); push(b, ax, ay, 1); }
+    return;
+  }
+  if (aPh || bPh) {
+    // first touch decides: only a hit on a back eliminates (either way); any other touch passes through
+    ghosts.add(key);
+    let side = penX < penY ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    const aWk = side === OPP[A.p.facing], bWk = OPP[side] === OPP[B.p.facing];
+    if (bWk && !aWk) kill(B, A.p.i, 'rammed from behind');
+    else if (aWk && !bWk) kill(A, B.p.i, 'rammed from behind');
+    return;
+  }
+  let sideA, nx = 0, ny = 0, pen;
+  if (penX < penY) { sideA = dx > 0 ? 'right' : 'left'; nx = Math.sign(dx) || 1; pen = penX; }
+  else { sideA = dy > 0 ? 'down' : 'up'; ny = Math.sign(dy) || 1; pen = penY; }
+  const sideB = OPP[sideA];
+  const aWeak = sideA === OPP[A.p.facing], bWeak = sideB === OPP[B.p.facing];
+  if (bWeak && !aWeak && kill(B, A.p.i, 'rammed from behind')) return;
+  if (aWeak && !bWeak && kill(A, B.p.i, 'rammed from behind')) return;
+  if (!A.clone) endBoost(A.p);
+  if (!B.clone) endBoost(B.p);
+  // separate: the heavier body gives way less
+  const ma = massOf(a), mb = massOf(b);
+  const sa = push(a, -nx, -ny, pen * mb / (ma + mb) + .05);
+  const sb = push(b, nx, ny, pen + .1 - sa);
+  if (sa + sb < pen) push(a, -nx, -ny, pen + .1 - sa - sb);
+  // elastic bounce: the lighter body is thrown further (scaled by the cube root of the mass ratio)
+  const va = KB_V0 * Math.cbrt(mb / ma), vb = KB_V0 * Math.cbrt(ma / mb);
+  a.kb = { vx: -nx * va, vy: -ny * va, v0: va };
+  b.kb = { vx: nx * vb, vy: ny * vb, v0: vb };
+}
+// Share of the player's own steering available during recoil: none at the moment of impact, full once it has died away.
+function control(b) { return b.kb ? 1 - Math.min(1, Math.hypot(b.kb.vx, b.kb.vy) / b.kb.v0) : 1; }
+// Recoil slides the body and decays; walls simply stop it (no bounce off walls).
+function recoil(b, dt) {
+  const k = b.kb; if (!k) return;
+  const dx = k.vx * dt, dy = k.vy * dt;
+  if (dx && push(b, Math.sign(dx), 0, Math.abs(dx)) < Math.abs(dx) - .01) k.vx = 0;
+  if (dy && push(b, 0, Math.sign(dy), Math.abs(dy)) < Math.abs(dy) - .01) k.vy = 0;
+  const f = Math.exp(-KB_DECAY * dt); k.vx *= f; k.vy *= f;
+  if (Math.hypot(k.vx, k.vy) < 4) b.kb = null;
+}
+function contacts() {
+  const all = bodies();
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    if (state === 'over') return;
+    const A = all[i], B = all[j];
+    if (A.p === B.p) continue;
+    if (A.clone && !A.p.clones.includes(A.b)) continue;
+    if (B.clone && !B.p.clones.includes(B.b)) continue;
+    contactPair(A, B);
+  }
+}
+
+// --- power-ups
+function openCells(farFrom, minDist, maxDist = 99, near = farFrom) {
+  const taken = new Set(pickups.map(q => q.cx + ',' + q.cy));
+  const out = [];
+  const cheb = (b, c, r) => Math.max(Math.abs(cellOf(b.x) - c), Math.abs(cellOf(b.y) - r)) - Math.floor((halfOf(b) - HALF) / CELL);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (walls[r][c] || terrainAt(c, r) || taken.has(c + ',' + r)) continue;
+    if (farFrom.some(b => cheb(b, c, r) < minDist)) continue;
+    if (maxDist < 99 && !near.some(b => cheb(b, c, r) <= maxDist)) continue;
+    out.push({ c, r });
+  }
+  return out;
+}
+function inPortalCell(c, r) { return portals && [portals.a, portals.b].some(q => c >= q.c && c <= q.c + 1 && r >= q.r && r <= q.r + 1); }
+function terrainAt(c, r) { return map.river[r][c] || map.wheelSet.has(c + ',' + r) || inPortalCell(c, r); }
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const giantBusy = () => players.some(p => p.giantT > 0) || pickups.some(q => q.type === 'giant') || followUps.length > 0;
+function spawnPickup(type, near) {
+  if (!type) { const pool = PU_TYPES.filter(t => t !== 'giant' || !giantBusy()); type = pick(pool); }
+  let cells = near ? openCells(bodies().map(o => o.b), 3, 6, [near]) : [];
+  if (!cells.length) cells = openCells(bodies().map(o => o.b), 3);
+  if (!cells.length) return;
+  const { c, r } = pick(cells);
+  pickups.push({ cx: c, cy: r, type, n: type === 'clone' ? 3 + Math.floor(Math.random() * 13) : 0, age: 0 });
+}
+function collect(p, q) {
+  const t = q.type;
+  if (t === 'shield') p.shield = SHIELD_TIME;
+  else if (t === 'speed') p.speedT = SPEED_TIME;
+  else if (t === 'phase') p.phase = PHASE_TIME;
+  else if (t === 'giant') {
+    // stacking: the 5×5 stage lasts as long as the earlier Gigantism had left, at most 4 s
+    const stacking = p.giantT > 0;
+    if (stacking) p.stackT = Math.min(STACK_MAX, Math.max(p.stackT, p.giantT));
+    p.giantT = GIANT_TIME;
+    // only a first Gigantism gets a follow-up, so one chain gives at most one 4 s stack
+    if (!stacking) followUps.push({ t: GIANT_FOLLOW_MIN + Math.random() * GIANT_FOLLOW_SPREAD, near: p });
+  } else if (t === 'clone') {
+    const foes = players[1 - p.i];
+    const cells = openCells([foes, ...foes.clones, p], 3);
+    p.clones = [];
+    for (let k = 0; k < q.n && cells.length; k++) {
+      const { c, r } = cells.splice(Math.floor(Math.random() * cells.length), 1)[0];
+      p.clones.push({ x: (c + .5) * CELL, y: (r + .5) * CELL });
+      burst((c + .5) * CELL, (r + .5) * CELL, PU.clone.c, 6, 90);
+    }
+    p.cloneT = CLONE_TIME;
+  } else { p.item = t; p.ammo = t === 'knife' ? KNIVES_PER_PICKUP : 1; }
+  burst((q.cx + .5) * CELL, (q.cy + .5) * CELL, PU[t].c, 16, 140);
+}
+function useItem(i) {
+  const p = players[i];
+  if (state !== 'play' || !p.item) return;
+  if (p.item === 'bomb') bombs.push({ cx: cellOf(p.x), cy: cellOf(p.y), t: BOMB_FUSE, owner: i });
+  else {
+    if (p.knifeCD > 0) return;
+    p.knifeCD = KNIFE_CD;
+    const d = DIRS[p.facing], off = halfOf(p) + 4;
+    knives.push({ x: p.x + d.x * off, y: p.y + d.y * off, dir: p.facing, owner: i });
+  }
+  if (--p.ammo <= 0) { p.item = null; p.ammo = 0; }
+}
+function updateKnives(dt) {
+  for (const k of knives) {
+    const d = DIRS[k.dir];
+    let dist = SPEED * KNIFE_MULT * dt;
+    while (dist > 0 && !k.dead) {
+      const s = Math.min(2, dist); dist -= s;
+      k.x += d.x * s; k.y += d.y * s;
+      if (hitsWall(k.x, k.y, 3)) { k.dead = true; burst(k.x, k.y, '#d7dde8', 8, 100); damageWall(cellOf(k.x + d.x * 3), cellOf(k.y + d.y * 3)); break; }
+      for (const o of bodies()) {
+        if (o.p.i === k.owner) continue;
+        const h = halfOf(o.b) + 3;
+        if (Math.abs(o.b.x - k.x) > h || Math.abs(o.b.y - k.y) > h) continue;
+        k.dead = true;
+        // a hit in the back kills; side or front hits wound, and the second wound kills. Shields stop knives.
+        if (o.clone || o.p.facing === k.dir) kill(o, k.owner, 'knifed in the back');
+        else if (o.p.shield > 0) burst(o.b.x, o.b.y, PU.shield.c, 10, 120);
+        else if (++o.p.wounds >= KNIFE_HITS) kill(o, k.owner, 'hit by two knives');
+        else { burst(o.b.x, o.b.y, '#ffffff', 14, 150); o.b.kb = { vx: d.x * 220, vy: d.y * 220, v0: 220 }; }
+        break;
+      }
+    }
+  }
+  knives = knives.filter(k => !k.dead);
+}
+function updateBombs(dt) {
+  for (const b of bombs) {
+    b.t -= dt;
+    if (b.t > 0) continue;
+    b.dead = true;
+    blasts.push({ cx: b.cx, cy: b.cy, t: 0 });
+    const bx = (b.cx + .5) * CELL, by = (b.cy + .5) * CELL;
+    burst(bx, by, k => ['#ff8a3d', '#ffd23f', '#fff'][k % 3], 50, 300);
+    for (let r = b.cy - 1; r <= b.cy + 1; r++) for (let c = b.cx - 1; c <= b.cx + 1; c++) breakWall(c, r);
+    const inside = o => {
+      const h = halfOf(o.b);
+      if (h <= HALF + 1) return Math.abs(cellOf(o.b.x) - b.cx) <= 1 && Math.abs(cellOf(o.b.y) - b.cy) <= 1;
+      return Math.abs(o.b.x - bx) < 1.5 * CELL + h && Math.abs(o.b.y - by) < 1.5 * CELL + h; // giants: any overlap
+    };
+    const all = bodies().filter(inside);
+    all.filter(o => o.clone).forEach(o => kill(o));
+    const down = all.filter(o => !o.clone && o.p.shield <= 0).map(o => o.p.i);
+    all.filter(o => !o.clone && o.p.shield > 0).forEach(o => burst(o.b.x, o.b.y, PU.shield.c, 10, 120));
+    if (down.length === 2) win(-1, bx, by, 'both caught in the blast');
+    else if (down.length === 1) win(1 - down[0], players[down[0]].x, players[down[0]].y, down[0] === b.owner ? 'caught in their own bomb' : 'caught in the blast');
+    if (state === 'over') break;
+  }
+  bombs = bombs.filter(b => !b.dead);
+}
+
+// --- map hazards
+const riverAt = b => { const r = cellOf(b.y), c = cellOf(b.x); return r >= 0 && r < ROWS && c >= 0 && c < COLS ? map.river[r][c] : null; };
+function drift(b, dt) { const dir = riverAt(b); if (dir) move(b, dir, RIVER_SPEED * dt); } // floats with the current
+const overlapsRect = (b, x, y, w, h, m = 0) => { const hh = halfOf(b); return Math.abs(b.x - (x + w / 2)) < hh + w / 2 - m && Math.abs(b.y - (y + h / 2)) < hh + h / 2 - m; };
+const laserRect = l => l.vertical ? [l.i * CELL, 0, CELL * 2, H] : [0, l.i * CELL, W, CELL * 2];
+function spawnLaser() {
+  const vertical = Math.random() < .5;
+  lasers.push({ vertical, i: Math.floor(Math.random() * ((vertical ? COLS : ROWS) - 1)), t: 0 });
+}
+function spawnPortals() {
+  const spots = [];
+  const near = bodies().map(o => o.b);
+  for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS - 1; c++) {
+    let ok = true;
+    for (let dr = 0; dr < 2 && ok; dr++) for (let dc = 0; dc < 2 && ok; dc++) { const cc = c + dc, rr2 = r + dr; if (walls[rr2][cc] || map.river[rr2][cc] || map.wheelSet.has(cc + ',' + rr2) || pickups.some(q => q.cx === cc && q.cy === rr2)) ok = false; }
+    if (ok && near.every(b => Math.abs(b.x - (c + 1) * CELL) > halfOf(b) + CELL * 2 || Math.abs(b.y - (r + 1) * CELL) > halfOf(b) + CELL * 2)) spots.push({ c, r });
+  }
+  if (spots.length < 2) return;
+  const a = pick(spots), far = spots.filter(q => Math.abs(q.c - a.c) + Math.abs(q.r - a.r) >= 8);
+  if (!far.length) return;
+  portals = { a, b: pick(far), t: 0, id: ++portalId };
+}
+function teleport(b) {
+  const P = portals, inside = q => b.x >= q.c * CELL && b.x < (q.c + 2) * CELL && b.y >= q.r * CELL && b.y < (q.r + 2) * CELL;
+  const inA = inside(P.a), inB = inside(P.b);
+  if (b.portal === P.id) { if (!inA && !inB) b.portal = 0; return; } // must step out before using it again
+  if (!inA && !inB) return;
+  const [from, to] = inA ? [P.a, P.b] : [P.b, P.a];
+  burst(b.x, b.y, PORTAL_C, 10, 120);
+  b.x += (to.c - from.c) * CELL; b.y += (to.r - from.r) * CELL;
+  const h = halfOf(b);
+  b.x = Math.min(W - h, Math.max(h, b.x)); b.y = Math.min(H - h, Math.max(h, b.y));
+  b.portal = P.id;
+  if (b.giantT > 0) smash(b.x, b.y, h); else if (!(b.phase > 0)) nudgeOut(b);
+  burst(b.x, b.y, PORTAL_C, 10, 120);
+}
+function hazards(dt) {
+  // knife wheels: touching a blade is fatal (a shield still protects the real player)
+  for (const o of bodies()) {
+    if (!o.clone && (o.p.shield > 0 || o.p.phase > 0)) continue; // shields and phasing ignore the blades
+    const h = halfOf(o.b);
+    for (const w of map.wheels) {
+      const dx = Math.max(Math.abs(o.b.x - (w.x + .5) * CELL) - h, 0), dy = Math.max(Math.abs(o.b.y - (w.y + .5) * CELL) - h, 0);
+      if (dx * dx + dy * dy < WHEEL_R * WHEEL_R) { kill(o, -1, 'shredded by a knife wheel'); break; }
+    }
+    if (state === 'over') return;
+  }
+  if (events) {
+    if ((laserTimer -= dt) <= 0) { spawnLaser(); laserTimer = LASER_MIN + Math.random() * (LASER_MAX - LASER_MIN); }
+    if (!portals && (portalTimer -= dt) <= 0) { spawnPortals(); portalTimer = PORTAL_MIN + Math.random() * (PORTAL_MAX - PORTAL_MIN); }
+  }
+  for (const l of lasers) {
+    l.t += dt;
+    const [x, y, w, h] = laserRect(l);
+    if (!l.fired && l.t >= LASER_WARN) {
+      l.fired = true; shakeT = .4;
+      const c0 = cellOf(x), c1 = cellOf(x + w - 1), r0 = cellOf(y), r1 = cellOf(y + h - 1);
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (walls[r][c]) { walls[r][c] = false; cracks[r][c] = 0; burst((c + .5) * CELL, (r + .5) * CELL, k => k % 2 ? LASER_C : '#fff', 6, 120); }
+      pickups = pickups.filter(q => !(q.cx >= c0 && q.cx <= c1 && q.cy >= r0 && q.cy <= r1));
+    }
+    if (l.fired && l.t < LASER_WARN + LASER_FIRE) {
+      for (const o of bodies()) {
+        if (!o.clone && (o.p.shield > 0 || o.p.phase > 0)) continue; // shields and phasing pass through the beam
+        if (overlapsRect(o.b, x, y, w, h, 2)) kill(o, -1, 'vaporised by a laser');
+        if (state === 'over') return;
+      }
+    }
+  }
+  lasers = lasers.filter(l => l.t < LASER_WARN + LASER_FIRE + .4);
+  if (portals) {
+    portals.t += dt;
+    if (portals.t > PORTAL_LIFE) { portals = null; for (const o of bodies()) o.b.portal = 0; }
+    else if (portals.t > .5 && portals.t < PORTAL_LIFE - .4) bodies().forEach(o => teleport(o.b));
+  }
+}
+
+function tickTimers(p, dt) {
+  if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
+  if (p.speedT > 0) p.speedT = Math.max(0, p.speedT - dt);
+  if (p.knifeCD > 0) p.knifeCD = Math.max(0, p.knifeCD - dt);
+  if (p.stackT > 0) p.stackT = Math.max(0, p.stackT - dt);
+  if (p.giantT > 0) p.giantT = Math.max(0, p.giantT - dt);
+  if (p.phase > 0 && (p.phase -= dt) <= 0) { p.phase = 0; if (!(p.giantT > 0)) nudgeOut(p); }
+  if (p.cloneT > 0 && (p.cloneT -= dt) <= 0) { p.clones.forEach(c => burst(c.x, c.y, COLORS[p.i], 5, 60)); p.clones = []; p.cloneT = 0; }
+  // grow or shrink smoothly toward the Gigantism size; a growing giant smashes what it now covers
+  const target = HALF * GIANT_SCALE[giantLevel(p)];
+  if (Math.abs(target - p.h) > .1) {
+    p.h += (target - p.h) * Math.min(1, dt * 9);
+    if (Math.abs(target - p.h) < .3) p.h = target;
+    p.x = Math.min(W - p.h, Math.max(p.h, p.x)); p.y = Math.min(H - p.h, Math.max(p.h, p.y));
+    if (p.giantT > 0) smash(p.x, p.y, p.h);
+    else if (!(p.phase > 0)) nudgeOut(p);
+  }
+}
+
+function update(dt) {
+  if (state === 'countdown') { timer -= dt; if (timer <= 0) state = 'play'; }
+  if (state === 'play') {
+    for (const p of players) {
+      const dir = p.held[p.held.length - 1] || null;
+      let mdir = null, sp = SPEED * (p.speedT > 0 ? SPEED_MULT : 1);
+      if (p.boost > 0) {
+        if (dir && dir !== p.boostDir) { endBoost(p); p.facing = dir; mdir = dir; }
+        else { p.boost -= dt; mdir = p.boostDir; sp *= BOOST_MULT; }
+      } else {
+        p.charge = Math.min(1, p.charge + dt / CHARGE_TIME);
+        if (dir) { p.facing = dir; mdir = dir; }
+      }
+      if (mdir) {
+        if (!move(p, mdir, sp * dt * control(p)) && !(p.boost > 0 && dashBreak(p, mdir))) endBoost(p);
+        for (const c of p.clones) move(c, mdir, sp * dt * control(c));
+      }
+      recoil(p, dt); p.clones.forEach(c => recoil(c, dt));
+      drift(p, dt); p.clones.forEach(c => drift(c, dt));
+      if (p.boostDir && p.boost <= 0) endBoost(p);
+      p.trail.unshift({ x: p.x, y: p.y, h: p.h });
+      p.trail.length = Math.min(p.trail.length, p.boost > 0 ? 8 : p.speedT > 0 ? 5 : 0);
+      tickTimers(p, dt);
+      for (const q of pickups) {
+        const reach = p.h + 10;
+        if (q.taken || Math.abs((q.cx + .5) * CELL - p.x) > reach || Math.abs((q.cy + .5) * CELL - p.y) > reach) continue;
+        if ((q.type === 'bomb' || q.type === 'knife') && p.item) continue; // hands full
+        q.taken = true; collect(p, q);
+      }
+    }
+    pickups = pickups.filter(q => !q.taken && (q.age += dt) < PU_LIFE);
+    for (const f of followUps) if ((f.t -= dt) <= 0) { f.done = true; spawnPickup('giant', f.near); }
+    followUps = followUps.filter(f => !f.done);
+    if ((puTimer -= dt) <= 0) { if (pickups.length < PU_CAP) spawnPickup(); puTimer = PU_MIN + Math.random() * (PU_MAX - PU_MIN); }
+    contacts();
+    if (state === 'play') hazards(dt);
+    if (state === 'play') updateKnives(dt);
+    if (state === 'play') updateBombs(dt);
+  }
+  for (const p of players) {
+    let d = DIRS[p.facing].a - p.angle;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    p.angle += d * Math.min(1, dt * 22);
+  }
+  if (hit) hit.t += dt;
+  if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+  blasts = blasts.filter(b => (b.t += dt) < .6);
+  particles = particles.filter(q => (q.life -= dt) > 0);
+  for (const q of particles) { q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .96; q.vy *= .96; }
+}
+
+function tryBoost(i) {
+  const p = players[i];
+  if (state !== 'play' || p.boost > 0 || p.charge < 1) return;
+  p.boost = BOOST_TIME; p.boostDir = p.facing;
+}
+
+// --- input
+const KEYS = {
+  KeyW: [0, 'up'], KeyA: [0, 'left'], KeyS: [0, 'down'], KeyD: [0, 'right'],
+  ArrowUp: [1, 'up'], ArrowLeft: [1, 'left'], ArrowDown: [1, 'down'], ArrowRight: [1, 'right'],
+};
+const BOOST = { Space: 0, Enter: 1, NumpadEnter: 1 };
+const ITEM = { KeyE: 0, ShiftLeft: 0, ShiftRight: 1, Slash: 1, Numpad0: 1 };
+addEventListener('keydown', e => {
+  const k = KEYS[e.code];
+  if (k || e.code in BOOST || e.code in ITEM) e.preventDefault();
+  if (state === 'start') { reset(mapIdx); if (!k) return; }
+  if (k) { const h = players[k[0]].held; const j = h.indexOf(k[1]); if (j >= 0) h.splice(j, 1); h.push(k[1]); return; }
+  if (e.repeat) return;
+  if (e.code in BOOST) return tryBoost(BOOST[e.code]);
+  if (e.code in ITEM) return useItem(ITEM[e.code]);
+  if (e.code === 'KeyR') reset(mapIdx);
+  else if (e.code === 'KeyN') reset((mapIdx + 1) % MAPS.length);
+  else if (/^Digit[1-8]$/.test(e.code)) reset(+e.code[5] - 1);
+  else if (e.code === 'KeyH') toggleEvents();
+});
+addEventListener('keyup', e => {
+  const k = KEYS[e.code]; if (!k) return;
+  const h = players[k[0]].held, j = h.indexOf(k[1]); if (j >= 0) h.splice(j, 1);
+});
+addEventListener('blur', () => players.forEach(p => p.held = []));
+cv.addEventListener('pointerdown', () => { cv.focus(); if (state === 'start') reset(mapIdx); });
+$('maps').innerHTML = MAPS.map((m, i) => `<button data-i="${i}">${i + 1} · ${m.name}</button>`).join('');
+$('maps').addEventListener('click', e => { const b = e.target.closest('button'); if (b) reset(+b.dataset.i); });
+$('restart').onclick = () => reset(mapIdx);
+$('next').onclick = () => reset((mapIdx + 1) % MAPS.length);
+function toggleEvents() {
+  events = !events;
+  if (!events) { lasers = lasers.filter(l => l.fired); portals = null; }
+  $('events').classList.toggle('on', events); $('events').firstChild.textContent = `Lasers & portals: ${events ? 'on' : 'off'} `;
+}
+$('events').onclick = toggleEvents;
+
+// --- drawing
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawBoard() {
+  ctx.fillStyle = '#1d142c'; ctx.fillRect(0, 0, W, H);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if ((r + c) % 2) { ctx.fillStyle = '#211833'; ctx.fillRect(c * CELL, r * CELL, CELL, CELL); }
+  ctx.strokeStyle = '#2c2142'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let c = 1; c < COLS; c++) { ctx.moveTo(c * CELL + .5, 0); ctx.lineTo(c * CELL + .5, H); }
+  for (let r = 1; r < ROWS; r++) { ctx.moveTo(0, r * CELL + .5); ctx.lineTo(W, r * CELL + .5); }
+  ctx.stroke();
+  for (const rv of map.rivers) drawRiver(rv);
+  map.spawn.forEach((s, i) => {
+    ctx.strokeStyle = COLORS[i] + '55'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+    rr(s.x * CELL + 3, s.y * CELL + 3, CELL - 6, CELL - 6, 8); ctx.stroke(); ctx.setLineDash([]);
+  });
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const x = c * CELL, y = r * CELL;
+    if (!walls[r][c]) { if (map.wall[r][c]) { ctx.fillStyle = '#2a1f3d'; rr(x + 6, y + 6, CELL - 12, CELL - 12, 6); ctx.fill(); } continue; } // rubble
+    ctx.fillStyle = '#0c0814'; rr(x + 1, y + 4, CELL - 2, CELL - 2, 7); ctx.fill();
+    ctx.fillStyle = '#5a4685'; rr(x + 1, y + 1, CELL - 2, CELL - 3, 7); ctx.fill();
+    ctx.fillStyle = '#7a64ad'; rr(x + 4, y + 3, CELL - 8, 6, 3); ctx.fill();
+    if (cracks[r][c]) drawCracks(x, y, r * 31 + c * 17);
+  }
+}
+let now = 0;
+function drawRiver(rv) {
+  const y = rv.rows[0] * CELL, h = rv.rows.length * CELL, sgn = rv.dir === 'right' ? 1 : -1;
+  ctx.fillStyle = '#16507e'; ctx.fillRect(0, y, W, h);
+  ctx.fillStyle = '#1d6aa3'; ctx.fillRect(0, y + 4, W, h - 8);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, h); ctx.clip();
+  ctx.strokeStyle = '#8fd3ff66'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  const off = ((now * RIVER_SPEED * sgn) % 80 + 80) % 80;
+  ctx.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const ly = y + 10 + k * (h - 20) / 5, shift = (k % 2) * 40;
+    for (let x = -80 + off + shift; x < W + 80; x += 80) { ctx.moveTo(x, ly); ctx.lineTo(x + 26 * sgn, ly); }
+  }
+  ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#ffffffaa'; ctx.font = '700 16px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center';
+  for (let x = 60; x < W; x += 200) ctx.fillText(sgn > 0 ? '»' : '«', x + ((now * 30) % 20) * sgn, y + h / 2 + 5);
+}
+function drawWheels(t) {
+  for (const w of map.wheels) {
+    const x = (w.x + .5) * CELL, y = (w.y + .5) * CELL;
+    ctx.fillStyle = '#0c0814'; rr(w.x * CELL + 2, w.y * CELL + 2, CELL - 4, CELL - 4, 6); ctx.fill();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t * 9 * ((w.x + w.y) % 2 ? 1 : -1));
+    ctx.fillStyle = '#d7dde8'; ctx.beginPath();
+    for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, r = k % 2 ? 11 : WHEEL_R + 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6c7487'; ctx.fillRect(-1.5, -9, 3, 18);
+    ctx.restore();
+  }
+}
+function drawPortals(t) {
+  if (!portals) return;
+  const a = Math.min(1, portals.t / .5, (PORTAL_LIFE - portals.t) / .4);
+  for (const q of [portals.a, portals.b]) {
+    const x = (q.c + 1) * CELL, y = (q.r + 1) * CELL;
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.fillStyle = '#0d2a1a'; ctx.beginPath(); ctx.arc(x, y, CELL * .95, 0, 7); ctx.fill();
+    for (let k = 0; k < 3; k++) {
+      ctx.strokeStyle = k % 2 ? '#ffffff' : PORTAL_C; ctx.lineWidth = 4 - k;
+      ctx.beginPath(); ctx.arc(x, y, CELL * (.85 - k * .22), t * (3 + k) + k, t * (3 + k) + k + 4.2); ctx.stroke();
+    }
+    ctx.strokeStyle = PORTAL_C; ctx.lineWidth = 2; ctx.setLineDash([5, 5]); rr(q.c * CELL + 2, q.r * CELL + 2, CELL * 2 - 4, CELL * 2 - 4, 12); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawLaserWarnings(t) {
+  for (const l of lasers) {
+    if (l.fired) continue;
+    const [x, y, w, h] = laserRect(l), k = .5 + .5 * Math.sin(t * (10 + l.t * 8));
+    ctx.fillStyle = LASER_C; ctx.globalAlpha = .1 + .25 * k * (l.t / LASER_WARN + .3); ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = .6 * k; ctx.strokeStyle = LASER_C; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.strokeRect(x + 1, y + 1, w - 2, h - 2); ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawLaserBeams() {
+  for (const l of lasers) {
+    if (!l.fired) continue;
+    const [x, y, w, h] = laserRect(l), age = l.t - LASER_WARN, a = age < LASER_FIRE ? 1 : Math.max(0, 1 - (age - LASER_FIRE) / .4);
+    ctx.globalAlpha = a; ctx.shadowColor = LASER_C; ctx.shadowBlur = 30;
+    ctx.fillStyle = LASER_C; ctx.fillRect(x, y, w, h);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#fff';
+    if (l.vertical) ctx.fillRect(x + w * .25, y, w * .5, h); else ctx.fillRect(x, y + h * .25, w, h * .5);
+    ctx.globalAlpha = 1;
+  }
+}
+// Tape-measure outline: starts as the full perimeter and retracts back to the top-left corner.
+function tape(x, y, h, frac) {
+  const pts = [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h], [x - h, y - h]];
+  let rem = 8 * h * frac, tip = pts[0];
+  ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 3; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(...pts[0]);
+  for (let i = 0; i < 4 && rem > 0; i++) {
+    const seg = Math.min(rem, 2 * h), f = seg / (2 * h), [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    tip = [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f]; ctx.lineTo(...tip); rem -= seg;
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#ffe08a'; ctx.fillRect(pts[0][0] - 4, pts[0][1] - 4, 8, 8); // the reel
+  ctx.fillStyle = '#fff'; ctx.fillRect(tip[0] - 2, tip[1] - 2, 4, 4); // the tab
+}
+// Jagged cracks, the same pattern for a block every frame.
+function drawCracks(x, y, seed) {
+  let s = seed + 7;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  ctx.strokeStyle = '#140d20'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let k = 0; k < 4; k++) {
+    let px = x + CELL / 2 + (rnd() - .5) * 8, py = y + CELL / 2 + (rnd() - .5) * 8;
+    const a = k * 1.6 + rnd(); ctx.beginPath(); ctx.moveTo(px, py);
+    for (let j = 0; j < 3; j++) { px += Math.cos(a + (rnd() - .5) * 1.2) * 7; py += Math.sin(a + (rnd() - .5) * 1.2) * 7; ctx.lineTo(px, py); }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#9d8ad0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 9, y + 12); ctx.lineTo(x + 14, y + 16); ctx.stroke();
+}
+// Icons are drawn around (0,0) at roughly 24px across.
+function icon(type, n) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (type === 'shield') {
+    ctx.fillStyle = '#5aa9ff'; ctx.beginPath();
+    ctx.moveTo(0, -11); ctx.lineTo(9, -7); ctx.quadraticCurveTo(9, 6, 0, 12); ctx.quadraticCurveTo(-9, 6, -9, -7); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 7); ctx.stroke();
+  } else if (type === 'bomb') {
+    ctx.fillStyle = '#2a2233'; ctx.beginPath(); ctx.arc(-1, 3, 9, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.arc(-4, 0, 3, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#c9a36b'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(4, -4); ctx.quadraticCurveTo(7, -10, 10, -9); ctx.stroke();
+    ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.arc(10, -10, 3, 0, 7); ctx.fill();
+  } else if (type === 'knife') {
+    ctx.save(); ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = '#e8edf5'; ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(10, -2); ctx.lineTo(13, 0); ctx.lineTo(10, 3); ctx.lineTo(-3, 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8a5a3c'; rr(-12, -2.5, 8, 6, 2); ctx.fill();
+    ctx.fillStyle = '#6c7487'; ctx.fillRect(-4, -5, 2, 11);
+    ctx.restore();
+    if (n) { ctx.fillStyle = '#fff'; ctx.font = '800 10px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('×' + n, 7, 13); }
+  } else if (type === 'clone') {
+    ctx.fillStyle = '#c77dff99'; rr(-11, -11, 14, 14, 3); ctx.fill();
+    ctx.fillStyle = '#c77dff'; rr(-5, -5, 16, 16, 3); ctx.fill();
+    ctx.fillStyle = '#1d142c'; ctx.font = '800 12px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(n, 3, 3.5); ctx.textBaseline = 'alphabetic';
+  } else if (type === 'giant') {
+    ctx.fillStyle = '#ff4fa3'; rr(-11, -11, 22, 22, 4); ctx.fill();
+    ctx.fillStyle = '#1d142c'; rr(-4, -4, 8, 8, 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.moveTo(sx * 3, sy * 7); ctx.lineTo(sx * 7, sy * 7); ctx.lineTo(sx * 7, sy * 3); ctx.stroke(); }
+  } else if (type === 'speed') {
+    ctx.fillStyle = '#a3ff4f'; ctx.beginPath();
+    ctx.moveTo(3, -12); ctx.lineTo(-7, 2); ctx.lineTo(0, 2); ctx.lineTo(-3, 12); ctx.lineTo(8, -3); ctx.lineTo(1, -3); ctx.closePath(); ctx.fill();
+  } else if (type === 'phase') {
+    ctx.strokeStyle = '#9aa4ff'; ctx.lineWidth = 2.5; ctx.setLineDash([4, 3]);
+    rr(-10, -10, 20, 20, 4); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#9aa4ff88'; rr(-4, -4, 14, 14, 3); ctx.fill();
+  }
+}
+function drawPickups(t) {
+  for (const q of pickups) {
+    const x = (q.cx + .5) * CELL, y = (q.cy + .5) * CELL + Math.sin(t * 3 + q.cx) * 2;
+    if (q.age > PU_LIFE - 3 && Math.floor(t * 8) % 2) continue; // blink before vanishing
+    ctx.save(); ctx.translate(x, y);
+    ctx.shadowColor = PU[q.type].c; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#120c1d'; rr(-16, -16, 32, 32, 9); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = PU[q.type].c; ctx.lineWidth = 2; ctx.stroke();
+    icon(q.type, q.type === 'knife' ? KNIVES_PER_PICKUP : q.n);
+    ctx.restore();
+  }
+}
+function drawBombs(t) {
+  for (const b of bombs) {
+    const flash = Math.floor(t * (b.t < .5 ? 16 : 8)) % 2;
+    ctx.fillStyle = flash ? '#ff3b3044' : '#ff8a3d22';
+    rr((b.cx - 1) * CELL + 2, (b.cy - 1) * CELL + 2, CELL * 3 - 4, CELL * 3 - 4, 10); ctx.fill();
+    ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.save(); ctx.translate((b.cx + .5) * CELL, (b.cy + .5) * CELL); ctx.scale(1.2, 1.2); icon('bomb'); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.font = '700 12px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(b.t.toFixed(1), (b.cx + .5) * CELL, (b.cy - .55) * CELL + CELL);
+  }
+  for (const b of blasts) {
+    ctx.globalAlpha = 1 - b.t / .6;
+    ctx.fillStyle = '#ffd23f'; rr((b.cx - 1) * CELL, (b.cy - 1) * CELL, CELL * 3, CELL * 3, 12); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+function drawKnives() {
+  for (const k of knives) {
+    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(DIRS[k.dir].a);
+    ctx.strokeStyle = COLORS[k.owner] + '88'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(-14, 0); ctx.stroke();
+    ctx.rotate(Math.PI / 4); ctx.scale(1.1, 1.1); icon('knife');
+    ctx.restore();
+  }
+}
+function drawSquare(p, x, y, t, real) {
+  const col = COLORS[p.i], dark = DARK[p.i], boosting = p.boost > 0, sc = real ? p.h / HALF : 1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(p.angle); ctx.scale(sc, sc);
+  if (real && p.phase > 0) ctx.globalAlpha = p.phase < 1.5 && Math.floor(t * 10) % 2 ? .8 : .5;
+  const baseAlpha = ctx.globalAlpha;
+  if (real && p.charge >= 1 && !boosting && state !== 'over') {
+    ctx.strokeStyle = '#ffd23f'; ctx.globalAlpha = baseAlpha * (.45 + .35 * Math.sin(t * 8)); ctx.lineWidth = 3 / sc;
+    rr(-HALF - 5, -HALF - 5, SIZE + 10, SIZE + 10, 11); ctx.stroke(); ctx.globalAlpha = baseAlpha;
+  }
+  if (real && p.clones.length) { // faint outline marks the real square while clones are out
+    ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = baseAlpha * .55; ctx.lineWidth = 2 / sc;
+    rr(-HALF - 4, -HALF - 4, SIZE + 8, SIZE + 8, 10); ctx.stroke(); ctx.globalAlpha = baseAlpha;
+  }
+  ctx.shadowColor = col; ctx.shadowBlur = boosting ? 24 : 10;
+  ctx.fillStyle = col; rr(-HALF, -HALF, SIZE, SIZE, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = dark; rr(HALF - 7, -HALF + 3, 5, SIZE - 6, 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(-3, -7); ctx.lineTo(5, 0); ctx.lineTo(-3, 7); ctx.stroke();
+  const pulse = .6 + .4 * Math.sin(t * 6);
+  ctx.save();
+  ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 12 * pulse;
+  rr(-HALF - 2, -HALF, 9, SIZE, 3); ctx.fillStyle = '#ffd23f'; ctx.fill();
+  ctx.shadowBlur = 0; ctx.clip();
+  ctx.strokeStyle = '#2a1d00'; ctx.lineWidth = 3; ctx.beginPath();
+  for (let yy = -HALF - 10; yy < HALF + 10; yy += 7) { ctx.moveTo(-HALF - 3, yy); ctx.lineTo(-HALF + 8, yy + 9); }
+  ctx.stroke();
+  ctx.restore();
+  if (real && p.wounds > 0) { ctx.strokeStyle = '#3a0d12'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-9, 8); ctx.lineTo(1, -9); ctx.moveTo(-4, 10); ctx.lineTo(5, -5); ctx.stroke(); }
+  if (real && p.phase > 0) { ctx.strokeStyle = PU.phase.c; ctx.globalAlpha = 1; ctx.lineWidth = 2 / sc; ctx.setLineDash([4 / sc, 3 / sc]); rr(-HALF - 3, -HALF - 3, SIZE + 6, SIZE + 6, 9); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.restore();
+}
+function drawPlayer(p, t) {
+  for (let k = p.trail.length - 1; k > 0; k--) {
+    const q = p.trail[k]; ctx.globalAlpha = .28 * (1 - k / p.trail.length);
+    ctx.fillStyle = p.boost > 0 ? COLORS[p.i] : PU.speed.c; rr(q.x - q.h, q.y - q.h, q.h * 2, q.h * 2, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const bob = b => riverAt(b) ? Math.sin(t * 6 + b.x * .05) * 3 : 0; // floating
+  for (const c of p.clones) drawSquare(p, c.x, c.y + bob(c), t, false);
+  drawSquare(p, p.x, p.y + bob(p), t, true);
+  if (p.knifeCD > 0) tape(p.x, p.y + bob(p), p.h + 6, p.knifeCD / KNIFE_CD);
+  if (p.giantT > 0) { // Gigantism timer ring
+    ctx.strokeStyle = PU.giant.c; ctx.lineWidth = 3; ctx.globalAlpha = .8;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.h * 1.45 + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.giantT / GIANT_TIME); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (p.shield > 0) {
+    const fade = p.shield < 1.2 && Math.floor(t * 10) % 2, r = p.h * (p.h > HALF ? 1.5 : 1) + 11;
+    ctx.globalAlpha = fade ? .35 : .9;
+    ctx.fillStyle = '#5aa9ff22'; ctx.strokeStyle = '#5aa9ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.shield / SHIELD_TIME); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (!p.clones.length) {
+    ctx.font = '700 12px Rubik, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.fillText('P' + (p.i + 1), p.x, Math.max(12, p.y - p.h - (p.shield > 0 ? 16 : 8)));
+  }
+}
+function banner(title, sub, color) {
+  ctx.fillStyle = '#0c0814cc'; ctx.fillRect(0, H / 2 - 70, W, 140);
+  ctx.textAlign = 'center'; ctx.fillStyle = color;
+  ctx.font = '800 52px Rubik, system-ui, sans-serif'; ctx.fillText(title, W / 2, H / 2 + 6);
+  ctx.fillStyle = '#f3eefc'; ctx.font = '500 18px Rubik, system-ui, sans-serif'; ctx.fillText(sub, W / 2, H / 2 + 42);
+}
+function draw(t) {
+  now = t;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (shakeT > 0) ctx.translate((Math.random() - .5) * shakeT * 22, (Math.random() - .5) * shakeT * 22);
+  drawBoard();
+  drawPortals(t);
+  drawLaserWarnings(t);
+  drawWheels(t);
+  drawPickups(t);
+  drawBombs(t);
+  [...players].sort((a, b) => a.h - b.h).forEach(p => drawPlayer(p, t));
+  drawKnives();
+  drawLaserBeams();
+  for (const q of particles) { ctx.globalAlpha = Math.min(1, q.life * 2); ctx.fillStyle = q.c; ctx.fillRect(q.x - 3, q.y - 3, 6, 6); }
+  ctx.globalAlpha = 1;
+  if (hit) {
+    const r = 10 + hit.t * 160;
+    if (r < 200) { ctx.strokeStyle = '#ffd23f'; ctx.globalAlpha = Math.max(0, 1 - hit.t * 1.2); ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(hit.x, hit.y, r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+  }
+  if (state === 'start') banner('Square Duel', 'Click here or press any key to start · first to hit a weak side wins', '#ffd23f');
+  else if (state === 'countdown') banner(timer > 1.6 ? '3' : timer > .8 ? '2' : '1', map.name, '#ffd23f');
+  else if (state === 'over' && hit.t > .35) {
+    const loser = NAMES[1 - winner];
+    if (winner < 0) banner('Draw!', 'Both caught in the blast · R for a rematch · N for the next map', '#ffd23f');
+    else banner(`${NAMES[winner]} wins!`, `${loser} was ${reason} · R rematch · N next map`, COLORS[winner]);
+  }
+}
+const tag = (type, text) => `<i style="color:${PU[type].c}">${text}</i>`;
+function hud() {
+  players.forEach((p, i) => {
+    const bar = $('bar' + (i + 1)), st = $('st' + (i + 1)), it = $('it' + (i + 1));
+    const boosting = p.boost > 0, ready = p.charge >= 1 && !boosting;
+    bar.firstElementChild.style.width = (boosting ? p.boost / BOOST_TIME : p.charge) * 100 + '%';
+    bar.classList.toggle('ready', ready); bar.classList.toggle('boosting', boosting);
+    const key = i ? 'Enter' : 'Space';
+    const txt = boosting ? `Boosting · ${p.boost.toFixed(1)}s left, keep straight` : ready ? `<b>Boost ready</b> · press ${key}` : `Charging · ${Math.ceil((1 - p.charge) * CHARGE_TIME)}s`;
+    if (st.innerHTML !== txt) st.innerHTML = txt;
+    const parts = [];
+    if (p.item) parts.push(`Holding ${tag(p.item, (p.ammo > 1 ? p.ammo + '× ' : '') + PU[p.item].n)} · press ${ITEM_KEY[i]}`);
+    if (p.wounds > 0) parts.push(`<i style="color:#ff8080">Wounded ${p.wounds}/${KNIFE_HITS}</i>`);
+    if (p.giantT > 0) parts.push(tag('giant', p.stackT > 0 ? `Gigantism 5×5` : `Gigantism 3×3`) + ` ${(p.stackT > 0 ? p.stackT : p.giantT).toFixed(1)}s`);
+    if (p.shield > 0) parts.push(`${tag('shield', 'Shield')} ${p.shield.toFixed(1)}s`);
+    if (p.speedT > 0) parts.push(`${tag('speed', 'Speed')} ${p.speedT.toFixed(1)}s`);
+    if (p.phase > 0) parts.push(`${tag('phase', 'Phasing')} ${p.phase.toFixed(1)}s`);
+    if (p.clones.length) parts.push(`${tag('clone', p.clones.length + ' clones')} ${p.cloneT.toFixed(1)}s`);
+    const itxt = parts.join(' · ') || 'No item';
+    if (it.innerHTML !== itxt) it.innerHTML = itxt;
+  });
+}
+
+walls = map.wall.map(r => r.slice()); cracks = map.wall.map(r => r.map(() => 0));
+players = [mkPlayer(0), mkPlayer(1)];
+document.querySelectorAll('#maps button')[0].classList.add('on');
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  update(dt); draw(now / 1000); hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__game = { get state() { return state; }, get players() { return players; }, get winner() { return winner; }, get reason() { return reason; },
+  get pickups() { return pickups; }, get bombs() { return bombs; }, get knives() { return knives; }, get walls() { return walls; }, get cracks() { return cracks; }, get lasers() { return lasers; }, get portals() { return portals; }, spawnLaser, spawnPortals, setLaser(v, i) { lasers.push({ vertical: v, i, t: 0 }); }, setEvents(v) { if (events !== v) toggleEvents(); }, get followUps() { return followUps; },
+  reset, spawnPickup, SIZE, CELL, setPos(i, x, y, f) { Object.assign(players[i], { x, y, facing: f }); }, setState(s) { state = s; },
+  addPickup(type, cx, cy, n = 5) { pickups.push({ cx, cy, type, n, age: 0 }); }, setPuTimer(v) { puTimer = v; } };
+}
+</script>
+</body>
+</html>
